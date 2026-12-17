@@ -35,6 +35,17 @@ The other samples:
 - [`samples/server`](samples/server): River worker, RiverUI and hand-written JSON handlers, with no codegen. It's in gopg's own module: `go run ./samples/server`. Dev database on port 5441.
 - [`samples/frontend`](samples/frontend): a server-rendered frontend in `app/`: templ components, htmx swapping in the fragments the handlers return, and Tailwind CSS built by `tailwind`, over sqlc queries. `go generate` runs sqlc, templ and Tailwind. Its dev database is on port 5440, so it can run alongside todo.
 
+## Start a new project
+
+```sh
+go install github.com/timwmillard/gopg/cmd/gopg@latest
+gopg new                    # pick a sample from a menu
+gopg new todo myapp         # into ./myapp, module myapp
+gopg new -module github.com/me/myapp frontend myapp
+```
+
+The sample is downloaded from GitHub at the version `gopg` was installed at (or `-ref`); `-from` copies it from a local checkout instead.
+
 ## The dev database
 
 - **Build tag:** `devdb` is built in by default, so `go run` and `go build` just work. Build with `-tags prod` to leave it out; the binary then needs `DATABASE_URL`.
