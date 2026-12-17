@@ -1,0 +1,112 @@
+package devdb
+
+import (
+	"context"
+	"net"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+func freePort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+func query(t *testing.T, url, sql string, dest ...any) {
+	t.Helper()
+	conn, err := pgx.Connect(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+	if len(dest) == 0 {
+		_, err = conn.Exec(context.Background(), sql)
+	} else {
+		err = conn.QueryRow(context.Background(), sql).Scan(dest...)
+	}
+	if err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func TestStart(t *testing.T) {
+	opts := Options{Database: "myapp", DataDir: filepath.Join(t.TempDir(), ".pgdata"), Port: freePort(t)}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	url, stop, err := Start(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stop() })
+	query(t, url, "create table kept as select 42 as n")
+
+	// Cancelling the startup context (Ctrl+C) leaves Postgres running, so
+	// the app can shut down gracefully.
+	cancel()
+	time.Sleep(500 * time.Millisecond)
+	var n int
+	query(t, url, "select n from kept", &n)
+
+	// A second Start uses the running database, and its stop leaves it
+	// running.
+	_, stop2, err := Start(t.Context(), opts)
+	if err != nil {
+		t.Fatalf("second Start: %v", err)
+	}
+	if err := stop2(); err != nil {
+		t.Fatal(err)
+	}
+	query(t, url, "select n from kept", &n)
+
+	// Another project on the same port gets an error, not this data.
+	other := opts
+	other.DataDir = t.TempDir()
+	if _, _, err := Start(t.Context(), other); err == nil || !strings.Contains(err.Error(), "in use") {
+		t.Errorf("other project on the port: err = %v, want in use", err)
+	}
+
+	// The data survives a restart.
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	url, stop3, err := Start(t.Context(), opts)
+	if err != nil {
+		t.Fatalf("restart: %v", err)
+	}
+	defer stop3()
+	n = 0
+	query(t, url, "select n from kept", &n)
+	if n != 42 {
+		t.Errorf("n = %d after restart, want 42", n)
+	}
+}
+
+func TestStart_PortInUse(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	_, _, err = Start(t.Context(), Options{DataDir: t.TempDir(), Port: l.Addr().(*net.TCPAddr).Port})
+	if err == nil || !strings.Contains(err.Error(), "in use") {
+		t.Errorf("err = %v, want in use", err)
+	}
+}

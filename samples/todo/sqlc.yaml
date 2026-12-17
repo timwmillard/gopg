@@ -1,0 +1,21 @@
+version: 2
+sql:
+
+- schema: migrations
+  queries: queries
+  engine: postgresql
+  gen:
+    go:
+      package: model
+      out: model
+      sql_package: pgx/v5
+      emit_pointers_for_null_types: true
+      overrides:
+      - db_type: timestamptz
+        go_type: time.Time
+      - db_type: timestamptz
+        nullable: true
+        go_type:
+          import: time
+          type: Time
+          pointer: true

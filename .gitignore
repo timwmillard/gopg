@@ -1,0 +1,4 @@
+.DS_Store
+
+# Dev database (devdb): the cluster and its .embedded-postgres.lock file
+.pgdata*
