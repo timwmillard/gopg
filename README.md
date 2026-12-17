@@ -15,6 +15,7 @@ Clone a project and run it: no Docker, and no Postgres to install. In developmen
 | `server` | HTTP server with graceful shutdown, config from `.env` / env vars / flags, `GET /health`, River job queue and RiverUI, `OpenDB`, JSON error handlers for oapi-codegen |
 | `conv` | int64 ↔ string IDs |
 | `colorlog` | Colored `slog.Handler`, plus `cmd/colorlog` to pretty-print JSON logs |
+| `tailwind` | Command running a pinned, checksum-verified Tailwind CSS standalone CLI, downloaded into `./bin` on first use, so `go generate` builds the CSS without Node: `go get -tool github.com/timwmillard/gopg/tailwind`, then `go tool tailwind -i app/styles.css -o app/static/styles.css`. Pass `-version vX.Y.Z` first to use another release; its checksums are recorded in `tailwind.sum` on first download, so commit that |
 
 ## Try it
 
@@ -28,6 +29,10 @@ curl localhost:7880/v1/tasks
 ```
 
 [`samples/todo`](samples/todo) is an OpenAPI spec (oapi-codegen strict server) over sqlc queries. Creating a task enqueues a River job in the same transaction. It's a separate module, so the codegen tools stay out of gopg's `go.mod`.
+
+The other samples:
+
+- [`samples/frontend`](samples/frontend): a server-rendered frontend in `app/`: templ components, htmx swapping in the fragments the handlers return, and Tailwind CSS built by `tailwind`, over sqlc queries. `go generate` runs sqlc, templ and Tailwind. Its dev database is on port 5440, so it can run alongside todo.
 
 ## The dev database
 
