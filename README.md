@@ -32,6 +32,7 @@ curl localhost:7880/v1/tasks
 
 The other samples:
 
+- [`samples/server`](samples/server): River worker, RiverUI and hand-written JSON handlers, with no codegen. It's in gopg's own module: `go run ./samples/server`. Dev database on port 5441.
 - [`samples/frontend`](samples/frontend): a server-rendered frontend in `app/`: templ components, htmx swapping in the fragments the handlers return, and Tailwind CSS built by `tailwind`, over sqlc queries. `go generate` runs sqlc, templ and Tailwind. Its dev database is on port 5440, so it can run alongside todo.
 
 ## The dev database
