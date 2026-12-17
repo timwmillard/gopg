@@ -36,7 +36,7 @@ func run() (err error) {
 	defer cancel()
 
 	cfg := server.Config{Port: 7880}
-	if err := cfg.Parse(); err != nil {
+	if err = cfg.Parse(); err != nil {
 		return err
 	}
 
