@@ -11,8 +11,9 @@ Clone a project and run it: no Docker, and no Postgres to install. In developmen
 |---|---|
 | `devdb` | Runs Postgres for local development, with its data in `.pgdata`. Binaries are downloaded on first use and shared between projects |
 | `dbtest` | A disposable Postgres for tests, with a migrated database for each test |
-| `migrate` | Applies [tern](https://github.com/jackc/tern) migrations from an `embed.FS` at startup |
+| `migrate` | Applies [tern](https://github.com/jackc/tern) migrations from an `embed.FS` at startup; `ApplyTable` keeps a library's migrations in a version table of its own, numbered apart from the app's |
 | `server` | HTTP server with graceful shutdown, config from `.env` / env vars / flags, `GET /health`, River job queue and RiverUI, `OpenDB`, JSON error handlers for oapi-codegen |
+| `stripehook` | Stripe webhooks into Postgres without stripe-go: verifies signatures, records each event once in `stripe_event` and the latest copy of its object in `stripe_object`, both as `jsonb` (created by `Migrate`, versioned in `stripe_migrations`; older events don't overwrite newer; `cmd/stripeschema` writes the schema for sqlc), and runs the app's handlers for the event's type (`On`, decoding the object into the app's own stripe-go type) in a River job inserted in the delivery's transaction. `Hook.Listen` runs `stripe listen` for local development and picks up its signing secret |
 | `conv` | int64 ↔ string IDs |
 | `colorlog` | Colored `slog.Handler`, plus `cmd/colorlog` to pretty-print JSON logs |
 | `tailwind` | Command running a pinned, checksum-verified Tailwind CSS standalone CLI, downloaded into `./bin` on first use, so `go generate` builds the CSS without Node: `go get -tool github.com/timwmillard/gopg/tailwind`, then `go tool tailwind -i app/styles.css -o app/static/styles.css`. Pass `-version vX.Y.Z` first to use another release; its checksums are recorded in `tailwind.sum` on first download, so commit that |

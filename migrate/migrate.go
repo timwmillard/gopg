@@ -25,13 +25,21 @@ const VersionTable = "public.schema_version"
 
 // Apply migrates the database up to the latest migration in fsys.
 func Apply(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) error {
+	return ApplyTable(ctx, pool, fsys, VersionTable)
+}
+
+// ApplyTable is Apply, recording the version in versionTable instead of
+// VersionTable. It's for a library that ships its own tables, such as
+// stripehook: with a version table of its own, its migrations are numbered
+// independently of the app's, as River's are in river_migration.
+func ApplyTable(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, versionTable string) error {
 	conn, err := pool.Acquire(ctx)
 	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	defer conn.Release()
 
-	m, err := ternmigrate.NewMigrator(ctx, conn.Conn(), VersionTable)
+	m, err := ternmigrate.NewMigrator(ctx, conn.Conn(), versionTable)
 	if err != nil {
 		return fmt.Errorf("migrate: create migrator: %w", err)
 	}
