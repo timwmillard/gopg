@@ -85,7 +85,7 @@ func Start(ctx context.Context, opts Options) (dbURL string, stop func() error, 
 		return "", nil, fmt.Errorf("devdb: %w", err)
 	}
 	if running {
-		slog.InfoContext(ctx, "Using running dev database", "port", opts.Port)
+		slog.InfoContext(ctx, "Using running dev database", "url", dbURL)
 		return dbURL, func() error { return nil }, nil
 	}
 
@@ -98,7 +98,7 @@ func Start(ctx context.Context, opts Options) (dbURL string, stop func() error, 
 		return "", nil, err
 	}
 
-	slog.InfoContext(ctx, "Starting dev database (the first run downloads Postgres)", "data", opts.DataDir, "port", opts.Port)
+	slog.InfoContext(ctx, "Starting dev database (the first run downloads Postgres)", "url", dbURL, "data", opts.DataDir)
 	stop, err = start(ctx, postgres.NewDatabase(cfg))
 	if err != nil {
 		return "", nil, fmt.Errorf("devdb: %w", err)

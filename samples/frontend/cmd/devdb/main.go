@@ -20,12 +20,12 @@ func main() {
 	defer cancel()
 
 	// The same options as cmd/frontendserver.
-	url, stop, err := devdb.Start(ctx, devdb.Options{Database: "frontend", Port: 5440})
+	_, stop, err := devdb.Start(ctx, devdb.Options{Database: "frontend", Port: 5440})
 	if err != nil {
 		slog.Error("Fatal", "err", err)
 		os.Exit(1)
 	}
-	slog.Info("Dev database ready; Ctrl+C to stop", "url", url)
+	slog.Info("Dev database ready; Ctrl+C to stop")
 	<-ctx.Done()
 	if err := stop(); err != nil {
 		slog.Error("Stop", "err", err)

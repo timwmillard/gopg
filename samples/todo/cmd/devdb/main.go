@@ -20,12 +20,12 @@ func main() {
 	defer cancel()
 
 	// The same options as cmd/todoserver.
-	url, stop, err := devdb.Start(ctx, devdb.Options{Database: "todo"})
+	_, stop, err := devdb.Start(ctx, devdb.Options{Database: "todo"})
 	if err != nil {
 		slog.Error("Fatal", "err", err)
 		os.Exit(1)
 	}
-	slog.Info("Dev database ready; Ctrl+C to stop", "url", url)
+	slog.Info("Dev database ready; Ctrl+C to stop")
 	<-ctx.Done()
 	if err := stop(); err != nil {
 		slog.Error("Stop", "err", err)
