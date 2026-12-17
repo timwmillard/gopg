@@ -54,7 +54,7 @@ The sample is downloaded from GitHub at the version `gopg` was installed at (or 
 - **Hot reload:** run `go run ./cmd/devdb` in another terminal. The server finds it and leaves it running.
 - **Connect:** `psql postgres://postgres:postgres@localhost:5439/todo`
 - **Start afresh:** stop it and delete `.pgdata`.
-- **Several projects at once:** give each its own `devdb.Options.Port`.
+- **Several projects at once:** give each its own `devdb.Options.Port`. To change the port or data directory on just your machine, set `DEVDB_PORT` or `DEVDB_DATA_DIR`, e.g. in `.env`.
 - **Extensions:** the downloaded Postgres has the standard ones. For pgvector, PostGIS and so on, set `DEVDB_PGDIR` to a Postgres installation that has them.
 - **Root:** Postgres won't run as root, as in some containers. Use `DATABASE_URL`, or `TEST_DATABASE_URL` for tests.
 

@@ -7,10 +7,14 @@ package main
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/joho/godotenv"
 
 	"github.com/timwmillard/gopg/devdb"
 )
@@ -18,6 +22,12 @@ import (
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+
+	// Like the server, so both see DEVDB_PORT and DEVDB_DATA_DIR set there.
+	if err := godotenv.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.Error("Load .env", "err", err)
+		os.Exit(1)
+	}
 
 	// The same options as cmd/todoserver.
 	_, stop, err := devdb.Start(ctx, devdb.Options{Database: "todo"})

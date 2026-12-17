@@ -11,11 +11,19 @@
 // leaves it running. Otherwise Start runs it until stop is called or the
 // process exits. The data stays either way.
 //
+// Each developer can override the port and data directory the code sets,
+// e.g. when another project already uses the port, with these environment
+// variables:
+//
+//	DEVDB_PORT      overrides Options.Port
+//	DEVDB_DATA_DIR  overrides Options.DataDir
+//
 // To run Postgres programs of your own, e.g. a build with extra extensions,
 // set DEVDB_PGDIR to the directory holding bin/postgres.
 package devdb
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -44,10 +52,11 @@ type Options struct {
 
 	// DataDir holds the data. Defaults to ".pgdata" in the working
 	// directory. Delete it, with Postgres stopped, to start afresh.
+	// DEVDB_DATA_DIR overrides it.
 	DataDir string
 
 	// Port is the port on 127.0.0.1. Defaults to 5439. Give each project
-	// its own, to run several at once.
+	// its own, to run several at once. DEVDB_PORT overrides it.
 	Port int
 
 	// Version defaults to Postgres 17. Use the same major version as
@@ -61,6 +70,9 @@ type Options struct {
 // finish its requests and jobs first. Call stop after closing the app's
 // connections.
 func Start(ctx context.Context, opts Options) (dbURL string, stop func() error, err error) {
+	if opts, err = fromEnv(opts); err != nil {
+		return "", nil, err
+	}
 	if opts.Database == "" {
 		opts.Database = "app"
 	}
@@ -106,6 +118,19 @@ func Start(ctx context.Context, opts Options) (dbURL string, stop func() error, 
 	return dbURL, stop, nil
 }
 
+// fromEnv applies the DEVDB_* overrides to opts.
+func fromEnv(opts Options) (Options, error) {
+	if v := os.Getenv("DEVDB_PORT"); v != "" {
+		port, err := strconv.Atoi(v)
+		if err != nil || port < 1 || port > 65535 {
+			return opts, fmt.Errorf("devdb: DEVDB_PORT=%q is not a port", v)
+		}
+		opts.Port = port
+	}
+	opts.DataDir = cmp.Or(os.Getenv("DEVDB_DATA_DIR"), opts.DataDir)
+	return opts, nil
+}
+
 // start starts pg. Its StartContext stops Postgres when its context is
 // cancelled, even long after startup, so it's given one that only follows
 // ctx until Postgres is ready.
@@ -137,7 +162,7 @@ func isRunning(ctx context.Context, opts Options) (bool, error) {
 	c.Close()
 
 	inUse := func(err error) error {
-		return fmt.Errorf("port %d is in use by something other than this project's dev database; stop it or set another port: %w", opts.Port, err)
+		return fmt.Errorf("port %d is in use by something other than this project's dev database; stop it or set DEVDB_PORT to another port: %w", opts.Port, err)
 	}
 	conn, err := pgx.Connect(ctx, connURL(opts.Port, "postgres"))
 	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "57P03" {

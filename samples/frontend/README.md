@@ -17,6 +17,7 @@ On the first run it downloads Postgres and starts it, with the data in `.pgdata`
 - **Hot reload:** run `go run ./cmd/devdb` in another terminal so the database isn't restarted with the server.
 - **Start afresh:** stop the server and delete `.pgdata`.
 - **Your own Postgres:** set `DATABASE_URL`, in the environment or in `.env`, and the dev database isn't started.
+- **Settings:** copy `.env.example` to `.env` for the ports, log format and database settings you can change.
 
 ## Build for production
 

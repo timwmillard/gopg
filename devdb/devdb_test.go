@@ -110,3 +110,27 @@ func TestStart_PortInUse(t *testing.T) {
 		t.Errorf("err = %v, want in use", err)
 	}
 }
+
+func TestFromEnv(t *testing.T) {
+	code := Options{Database: "myapp", DataDir: "code", Port: 5440}
+
+	t.Setenv("DEVDB_PORT", "")
+	t.Setenv("DEVDB_DATA_DIR", "")
+	if got, err := fromEnv(code); err != nil || got != code {
+		t.Errorf("unset: got %+v, %v; want %+v", got, err, code)
+	}
+
+	t.Setenv("DEVDB_PORT", "5450")
+	t.Setenv("DEVDB_DATA_DIR", "mine")
+	want := Options{Database: "myapp", DataDir: "mine", Port: 5450}
+	if got, err := fromEnv(code); err != nil || got != want {
+		t.Errorf("set: got %+v, %v; want %+v", got, err, want)
+	}
+
+	for _, bad := range []string{"x", "0", "70000"} {
+		t.Setenv("DEVDB_PORT", bad)
+		if _, err := fromEnv(code); err == nil || !strings.Contains(err.Error(), "DEVDB_PORT") {
+			t.Errorf("DEVDB_PORT=%q: err = %v, want DEVDB_PORT error", bad, err)
+		}
+	}
+}
