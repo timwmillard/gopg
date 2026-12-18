@@ -22,7 +22,7 @@ var migrationsDir embed.FS
 // package migrate.
 var Migrations, _ = fs.Sub(migrationsDir, "migrations")
 
-// Migrate creates or updates the stripe_event and stripe_object tables,
+// Migrate creates or updates the stripe.event and stripe.object tables,
 // recording the version in MigrationsTable. Call it at startup, after
 // server.OpenDB and before New's Hook receives anything, as server.New does
 // for River's tables.

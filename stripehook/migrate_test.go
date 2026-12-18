@@ -14,19 +14,18 @@ import (
 	"github.com/timwmillard/gopg/migrate"
 )
 
-// columns describes the columns and indexes of db's stripe_ tables, except
-// the migrations table, one string each.
+// columns describes the columns and indexes in db's stripe schema, one
+// string each.
 func columns(t *testing.T, db *pgxpool.Pool) []string {
 	t.Helper()
-	versionTable := strings.TrimPrefix(MigrationsTable, "public.")
 	rows, _ := db.Query(t.Context(), `
 		select table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable || ' ' || coalesce(column_default, '')
 		from information_schema.columns
-		where table_schema = 'public' and table_name like 'stripe\_%' and table_name != $1
+		where table_schema = 'stripe'
 		union all
 		select indexdef from pg_indexes
-		where schemaname = 'public' and tablename like 'stripe\_%' and tablename != $1
-		order by 1`, versionTable)
+		where schemaname = 'stripe'
+		order by 1`)
 	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		t.Fatal(err)
@@ -49,11 +48,11 @@ func TestMigrate(t *testing.T) {
 
 	var tables int
 	if err := db.QueryRow(ctx, `select count(*) from pg_tables
-		where schemaname = 'public' and tablename in ('stripe_event', 'stripe_object')`).Scan(&tables); err != nil {
+		where schemaname = 'stripe' and tablename in ('event', 'object')`).Scan(&tables); err != nil {
 		t.Fatal(err)
 	}
 	if tables != 2 {
-		t.Fatalf("stripe tables = %d, want 2 (stripe_event, stripe_object)", tables)
+		t.Fatalf("stripe tables = %d, want 2 (stripe.event, stripe.object)", tables)
 	}
 
 	var appVersion, stripeVersion int
@@ -87,7 +86,7 @@ func TestSchemaMatchesMigrate(t *testing.T) {
 	}
 	got, want := columns(t, fromSchema), columns(t, migrated)
 	if len(want) == 0 {
-		t.Fatal("no stripe_ columns after Migrate")
+		t.Fatal("no stripe schema columns after Migrate")
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("Schema makes\n%s\nMigrate makes\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

@@ -124,22 +124,22 @@ func TestHandler_RecordsEventAndObject(t *testing.T) {
 	var created time.Time
 	var processed *time.Time
 	err := e.db.QueryRow(t.Context(), `select type, account, created, (payload->'data'->'object'->>'charges_enabled')::boolean, processed_at
-		from stripe_event where id = 'evt_1'`).Scan(&typ, &account, &created, &charges, &processed)
+		from stripe.event where id = 'evt_1'`).Scan(&typ, &account, &created, &charges, &processed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if typ != "account.updated" || account != "acct_conn" || !created.Equal(time.Unix(100, 0)) || !charges || processed != nil {
-		t.Errorf("stripe_event = %q %q %v charges=%v processed=%v", typ, account, created, charges, processed)
+		t.Errorf("stripe.event = %q %q %v charges=%v processed=%v", typ, account, created, charges, processed)
 	}
 
 	var otype, eventID string
 	var data []byte
-	err = e.db.QueryRow(t.Context(), `select type, data, event_id from stripe_object where id = 'acct_1'`).Scan(&otype, &data, &eventID)
+	err = e.db.QueryRow(t.Context(), `select type, data, event_id from stripe.object where id = 'acct_1'`).Scan(&otype, &data, &eventID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if otype != "account" || !jsonEqual(t, data, `{"id":"acct_1","object":"account","charges_enabled":true}`) || eventID != "evt_1" {
-		t.Errorf("stripe_object = %q %s %q", otype, data, eventID)
+		t.Errorf("stripe.object = %q %s %q", otype, data, eventID)
 	}
 
 	if n := e.jobs(t); n != 1 {
@@ -153,7 +153,7 @@ func TestHandler_DuplicateDeliveryIsNoop(t *testing.T) {
 	e.deliver(t, payload)
 	e.deliver(t, payload)
 
-	if n := e.count(t, `select count(*) from stripe_event`); n != 1 {
+	if n := e.count(t, `select count(*) from stripe.event`); n != 1 {
 		t.Errorf("events = %d, want 1", n)
 	}
 	if n := e.jobs(t); n != 1 {
@@ -165,10 +165,10 @@ func TestHandler_NoHandlerNoJob(t *testing.T) {
 	e := newEnv(t, func(h *Hook) { h.OnEvent("account.updated", logNote("x")) })
 	e.deliver(t, event("evt_1", "customer.created", 100, `{"id":"cus_1","object":"customer"}`))
 
-	if n := e.count(t, `select count(*) from stripe_event`); n != 1 {
+	if n := e.count(t, `select count(*) from stripe.event`); n != 1 {
 		t.Errorf("events = %d, want 1", n)
 	}
-	if n := e.count(t, `select count(*) from stripe_object where id = 'cus_1'`); n != 1 {
+	if n := e.count(t, `select count(*) from stripe.object where id = 'cus_1'`); n != 1 {
 		t.Errorf("objects = %d, want 1", n)
 	}
 	if n := e.jobs(t); n != 0 {
@@ -182,7 +182,7 @@ func TestHandler_OlderEventDoesntOverwriteObject(t *testing.T) {
 	e.deliver(t, event("evt_old", "account.updated", 100, `{"id":"acct_1","object":"account","v":"old"}`))
 
 	var eventID string
-	if err := e.db.QueryRow(t.Context(), `select event_id from stripe_object where id = 'acct_1'`).Scan(&eventID); err != nil {
+	if err := e.db.QueryRow(t.Context(), `select event_id from stripe.object where id = 'acct_1'`).Scan(&eventID); err != nil {
 		t.Fatal(err)
 	}
 	if eventID != "evt_new" {
@@ -190,7 +190,7 @@ func TestHandler_OlderEventDoesntOverwriteObject(t *testing.T) {
 	}
 
 	e.deliver(t, event("evt_newer", "account.updated", 300, `{"id":"acct_1","object":"account","v":"newer"}`))
-	if err := e.db.QueryRow(t.Context(), `select event_id from stripe_object where id = 'acct_1'`).Scan(&eventID); err != nil {
+	if err := e.db.QueryRow(t.Context(), `select event_id from stripe.object where id = 'acct_1'`).Scan(&eventID); err != nil {
 		t.Fatal(err)
 	}
 	if eventID != "evt_newer" {
@@ -220,7 +220,7 @@ func TestHandler_Rejects(t *testing.T) {
 			}
 		})
 	}
-	if n := e.count(t, `select count(*) from stripe_event`); n != 0 {
+	if n := e.count(t, `select count(*) from stripe.event`); n != 0 {
 		t.Errorf("events = %d, want 0", n)
 	}
 
@@ -258,7 +258,7 @@ func TestProcess(t *testing.T) {
 	if n := e.count(t, `select count(*) from log`); n != 0 {
 		t.Errorf("log rows after failure = %d, want 0", n)
 	}
-	if n := e.count(t, `select count(*) from stripe_event where processed_at is not null`); n != 0 {
+	if n := e.count(t, `select count(*) from stripe.event where processed_at is not null`); n != 0 {
 		t.Errorf("processed after failure")
 	}
 
@@ -310,7 +310,7 @@ func TestHandler_NoClientWithHandlers(t *testing.T) {
 	if code := e.post(t, payload, Sign(payload, secret, time.Now())); code != http.StatusInternalServerError {
 		t.Errorf("status %d, want 500", code)
 	}
-	if n := e.count(t, `select count(*) from stripe_event`); n != 0 {
+	if n := e.count(t, `select count(*) from stripe.event`); n != 0 {
 		t.Errorf("events = %d, want 0 (rolled back)", n)
 	}
 }

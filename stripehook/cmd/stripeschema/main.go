@@ -1,5 +1,5 @@
-// Command stripeschema writes stripehook.Schema, the stripe_event and
-// stripe_object tables, to a file for sqlc. Run it with go run (or go tool)
+// Command stripeschema writes stripehook.Schema, the stripe.event and
+// stripe.object tables, to a file for sqlc. Run it with go run (or go tool)
 // so the schema comes from the stripehook version in the app's go.mod:
 //
 //	//go:generate go run github.com/timwmillard/gopg/stripehook/cmd/stripeschema sqlc/stripehook.sql

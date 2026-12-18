@@ -1,5 +1,7 @@
+create schema if not exists stripe;
+
 -- Every Stripe event delivered, once each.
-create table stripe_event (
+create table stripe.event (
     id           text        primary key, -- evt_...
     type         text        not null,    -- e.g. account.updated
     account      text,                    -- connected account (acct_...), for Connect events
@@ -12,10 +14,10 @@ create table stripe_event (
 );
 
 -- Events with handlers still to run, e.g. to replay them.
-create index stripe_event_unprocessed on stripe_event (type) where processed_at is null;
+create index event_unprocessed on stripe.event (type) where processed_at is null;
 
 -- The latest copy of each object an event carried, as data.object.
-create table stripe_object (
+create table stripe.object (
     id            text        primary key, -- acct_..., pi_..., cus_...
     type          text        not null,    -- the object's "object" field, e.g. account
     account       text,                    -- connected account, for Connect events
@@ -25,9 +27,10 @@ create table stripe_object (
     updated_at    timestamptz not null default now()
 );
 
-create index stripe_object_type on stripe_object (type);
+create index object_type on stripe.object (type);
 
 ---- create above / drop below ----
 
-drop table stripe_object;
-drop table stripe_event;
+drop table stripe.object;
+drop table stripe.event;
+drop schema stripe;

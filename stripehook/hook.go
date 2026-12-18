@@ -1,14 +1,14 @@
 // Package stripehook receives Stripe webhooks into Postgres. Each delivery's
-// signature is checked, the event is recorded in stripe_event (once, however
+// signature is checked, the event is recorded in stripe.event (once, however
 // often Stripe redelivers it), and the object it carries is kept in
-// stripe_object, so the app has the latest copy of each Stripe object
+// stripe.object, so the app has the latest copy of each Stripe object
 // without asking Stripe. What to do about an event is up to the app: it
 // registers handlers by event type, and they run in a River job inserted in
 // the same transaction as the event, so Stripe is only told the delivery
 // arrived once the work is sure to happen, and River retries it until it
 // succeeds.
 //
-//	if err := stripehook.Migrate(ctx, db); err != nil { // creates stripe_event and stripe_object
+//	if err := stripehook.Migrate(ctx, db); err != nil { // creates stripe.event and stripe.object
 //		return err
 //	}
 //	workers := river.NewWorkers()
@@ -24,7 +24,7 @@
 // The package doesn't import stripe-go, so it never ties the app to a
 // stripe-go version: On decodes each object into whatever type the app
 // gives it, usually its own stripe-go's. Apps that don't need Go can
-// instead put Postgres triggers on stripe_object or stripe_event, which fire
+// instead put Postgres triggers on stripe.object or stripe.event, which fire
 // in the delivery's transaction (and can pg_notify a listener).
 //
 // The event and object are kept as jsonb, so they can be queried, e.g.
@@ -55,7 +55,7 @@ import (
 const MaxBodyBytes = 1 << 20
 
 // ErrNotFound is returned by Process for an event that isn't in
-// stripe_event.
+// stripe.event.
 var ErrNotFound = errors.New("stripehook: event not found")
 
 // Event is a Stripe event as delivered. Raw is the whole payload, e.g. to
@@ -92,7 +92,7 @@ type HandlerFunc func(ctx context.Context, tx pgx.Tx, ev Event) error
 
 // Config configures a Hook.
 type Config struct {
-	// DB holds stripe_event and stripe_object (see Migrate), and River's
+	// DB holds stripe.event and stripe.object (see Migrate), and River's
 	// tables.
 	DB *pgxpool.Pool
 
@@ -240,7 +240,7 @@ func (h *Hook) record(ctx context.Context, client *river.Client[pgx.Tx], ev Even
 	}
 	defer tx.Rollback(ctx)
 
-	tag, err := tx.Exec(ctx, `insert into stripe_event
+	tag, err := tx.Exec(ctx, `insert into stripe.event
 		(id, type, account, livemode, api_version, created, payload)
 		values ($1, $2, $3, $4, $5, $6, $7)
 		on conflict (id) do nothing`,
@@ -268,7 +268,7 @@ func (h *Hook) record(ctx context.Context, client *river.Client[pgx.Tx], ev Even
 	return tx.Commit(ctx)
 }
 
-// upsertObject saves ev's object in stripe_object, unless an event created
+// upsertObject saves ev's object in stripe.object, unless an event created
 // later has already saved a newer copy: Stripe doesn't deliver events in
 // order.
 func upsertObject(ctx context.Context, tx pgx.Tx, ev Event) error {
@@ -279,7 +279,7 @@ func upsertObject(ctx context.Context, tx pgx.Tx, ev Event) error {
 	if len(ev.Data.Object) == 0 || json.Unmarshal(ev.Data.Object, &obj) != nil || obj.ID == "" || obj.Object == "" {
 		return nil // nothing identifiable to keep
 	}
-	_, err := tx.Exec(ctx, `insert into stripe_object
+	_, err := tx.Exec(ctx, `insert into stripe.object as o
 		(id, type, account, data, event_id, event_created)
 		values ($1, $2, $3, $4, $5, $6)
 		on conflict (id) do update set
@@ -289,7 +289,7 @@ func upsertObject(ctx context.Context, tx pgx.Tx, ev Event) error {
 			event_id = excluded.event_id,
 			event_created = excluded.event_created,
 			updated_at = now()
-		where excluded.event_created >= stripe_object.event_created`,
+		where excluded.event_created >= o.event_created`,
 		obj.ID, obj.Object, nullString(ev.Account), string(ev.Data.Object), ev.ID, time.Unix(ev.Created, 0))
 	return err
 }
@@ -330,7 +330,7 @@ func (h *Hook) Process(ctx context.Context, id string) error {
 	// so the handlers don't run twice.
 	var payload []byte
 	var processed *time.Time
-	err = tx.QueryRow(ctx, `select payload, processed_at from stripe_event where id = $1 for update`, id).Scan(&payload, &processed)
+	err = tx.QueryRow(ctx, `select payload, processed_at from stripe.event where id = $1 for update`, id).Scan(&payload, &processed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("%w: %s", ErrNotFound, id)
 	}
@@ -351,7 +351,7 @@ func (h *Hook) Process(ctx context.Context, id string) error {
 		}
 	}
 
-	if _, err := tx.Exec(ctx, `update stripe_event set processed_at = now() where id = $1`, id); err != nil {
+	if _, err := tx.Exec(ctx, `update stripe.event set processed_at = now() where id = $1`, id); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
