@@ -7,6 +7,8 @@ import (
 	"os"
 	"sort"
 	"strings"
+
+	"github.com/timwmillard/gopg/internal/fetchbin"
 )
 
 // sumFile records the checksums of releases gopg doesn't pin, one
@@ -39,15 +41,7 @@ func versionFlag(args []string) (string, []string, error) {
 }
 
 // normVersion adds a missing "v" and checks v looks like vX.Y.Z.
-func normVersion(v string) (string, error) {
-	if !strings.HasPrefix(v, "v") {
-		v = "v" + v
-	}
-	if !versionRe.MatchString(v) {
-		return "", fmt.Errorf("invalid version %q, want vX.Y.Z", v)
-	}
-	return v, nil
-}
+func normVersion(v string) (string, error) { return fetchbin.NormVersion(v) }
 
 // checksum returns asset's sha256 for release v: the pinned one, else the
 // one in tailwind.sum, else the release's own, which is then recorded in

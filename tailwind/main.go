@@ -22,17 +22,16 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/timwmillard/gopg/internal/fetchbin"
 )
 
 const version = "v4.3.3"
@@ -120,7 +119,7 @@ func ensure(v string) (string, error) {
 	}
 	url := fmt.Sprintf("%s/download/%s/%s", releases, v, asset)
 	fmt.Fprintf(os.Stderr, "tailwind: downloading %s\n", url)
-	if err := download(url, bin, sum); err != nil {
+	if err := fetchbin.Download(context.Background(), url, sum, bin, ""); err != nil {
 		return "", err
 	}
 	return bin, nil
@@ -166,41 +165,4 @@ func warnVersion(bin, v string) {
 	if !strings.Contains(string(out), "tailwindcss "+v) {
 		fmt.Fprintf(os.Stderr, "tailwind: using %s, which is not the pinned %s; output may differ\n", bin, v)
 	}
-}
-
-// download fetches url into dst, verifying its sha256 before moving it into place.
-func download(url, dst, sum string) error {
-	resp, err := http.Get(url)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download %s: %s", url, resp.Status)
-	}
-
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(dst), ".tailwindcss-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-
-	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(tmp, h), resp.Body); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if got := hex.EncodeToString(h.Sum(nil)); got != sum {
-		return fmt.Errorf("checksum mismatch for %s: got %s, want %s", url, got, sum)
-	}
-	if err := os.Chmod(tmp.Name(), 0o755); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), dst)
 }

@@ -1,35 +1,25 @@
 package main
 
 import (
-	"bufio"
-	"bytes"
+	"context"
 	"errors"
 	"fmt"
-	"go/format"
-	"io"
-	"net/http"
 	"os"
-	"path"
 	"path/filepath"
-	"regexp"
 	"runtime"
-	"sort"
 	"strings"
+
+	"github.com/timwmillard/gopg/internal/fetchbin"
 )
 
 const releases = "https://github.com/tailwindlabs/tailwindcss/releases"
 
-var (
-	versionRe   = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
-	versionDecl = regexp.MustCompile(`const version = "[^"]*"`)
-	sumsDecl    = regexp.MustCompile(`(?s)var checksums = map\[string\]string\{.*?\n\}`)
-)
-
 // upgrade rewrites version and checksums in main.go to the given release,
 // or the latest release when want is empty.
 func upgrade(want string) error {
+	ctx := context.Background()
 	if want == "" {
-		latest, err := latestVersion()
+		latest, err := fetchbin.LatestTag(ctx, releases)
 		if err != nil {
 			return err
 		}
@@ -48,37 +38,11 @@ func upgrade(want string) error {
 	if err != nil {
 		return err
 	}
-
 	src, err := sourceFile()
 	if err != nil {
 		return err
 	}
-	code, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	if !versionDecl.Match(code) || !sumsDecl.Match(code) {
-		return fmt.Errorf("%s: version or checksums declaration not found", src)
-	}
-
-	names := make([]string, 0, len(sums))
-	for name := range sums {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	var m strings.Builder
-	m.WriteString("var checksums = map[string]string{\n")
-	for _, name := range names {
-		fmt.Fprintf(&m, "\t%q: %q,\n", name, sums[name])
-	}
-	m.WriteString("}")
-
-	code = versionDecl.ReplaceAllLiteral(code, fmt.Appendf(nil, "const version = %q", want))
-	code = sumsDecl.ReplaceAllLiteral(code, []byte(m.String()))
-	if code, err = format.Source(code); err != nil {
-		return err
-	}
-	if err := os.WriteFile(src, code, 0o644); err != nil {
+	if err := fetchbin.RewritePins(src, want, sums); err != nil {
 		return err
 	}
 
@@ -87,56 +51,10 @@ func upgrade(want string) error {
 	return nil
 }
 
-// latestVersion reads the tag that /releases/latest redirects to, avoiding
-// the rate-limited GitHub API.
-func latestVersion() (string, error) {
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}
-	resp, err := client.Get(releases + "/latest")
-	if err != nil {
-		return "", err
-	}
-	resp.Body.Close()
-	loc := resp.Header.Get("Location")
-	if loc == "" {
-		return "", fmt.Errorf("latest release: no redirect (%s)", resp.Status)
-	}
-	return path.Base(loc), nil
-}
-
 // fetchChecksums returns the release's sha256sums.txt as asset name -> hash.
 func fetchChecksums(v string) (map[string]string, error) {
-	url := releases + "/download/" + v + "/sha256sums.txt"
-	resp, err := http.Get(url)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("fetch %s: %s", url, resp.Status)
-	}
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	sums := map[string]string{}
-	sc := bufio.NewScanner(bytes.NewReader(body))
-	for sc.Scan() {
-		fields := strings.Fields(sc.Text())
-		if len(fields) != 2 {
-			continue
-		}
-		name := strings.TrimPrefix(fields[1], "./")
-		if strings.HasPrefix(name, "tailwindcss-") {
-			sums[name] = fields[0]
-		}
-	}
-	if len(sums) == 0 {
-		return nil, fmt.Errorf("no tailwindcss binaries listed in %s", url)
-	}
-	return sums, nil
+	return fetchbin.FetchChecksums(context.Background(), releases+"/download/"+v+"/sha256sums.txt",
+		func(name string) bool { return strings.HasPrefix(name, "tailwindcss-") })
 }
 
 // sourceFile locates main.go, which holds the version and checksums. It

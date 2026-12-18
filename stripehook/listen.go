@@ -3,12 +3,13 @@ package stripehook
 import (
 	"bufio"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os/exec"
 	"strings"
 	"sync"
+
+	"github.com/timwmillard/gopg/internal/stripecli"
 )
 
 // Listen runs `stripe listen` from the Stripe CLI in the background,
@@ -22,11 +23,18 @@ import (
 // Config.Secret empty. apiKey may be empty to use the CLI's own login
 // (`stripe login`). The CLI's output is logged at debug level.
 //
-// It fails if the stripe CLI isn't on the PATH. The CLI stops when ctx is
-// done, or when stop is called.
+// It runs gopg's pinned Stripe CLI release, downloading it into the user
+// cache directory on first use, so nothing needs installing; if that fails
+// (no network, no release for the platform) it uses a stripe on the PATH.
+// `go tool stripe` (stripehook/cmd/stripe) runs the same binary, e.g. for
+// `go tool stripe login`. The CLI stops when ctx is done, or when stop is
+// called.
 func (h *Hook) Listen(ctx context.Context, apiKey, forwardTo string) (stop func(), err error) {
-	if _, err := exec.LookPath("stripe"); err != nil {
-		return nil, errors.New("stripehook: stripe CLI not found on PATH")
+	bin, err := stripecli.Find(ctx, func(format string, args ...any) {
+		h.log.Info("stripehook: " + fmt.Sprintf(format, args...))
+	})
+	if err != nil {
+		return nil, fmt.Errorf("stripehook: %w", err)
 	}
 
 	// Since CLI v1.56 an event filter is required; --all-snapshot is the old
@@ -35,7 +43,7 @@ func (h *Hook) Listen(ctx context.Context, apiKey, forwardTo string) (stop func(
 	if apiKey != "" {
 		args = append([]string{"--api-key", apiKey}, args...)
 	}
-	cmd := exec.CommandContext(ctx, "stripe", args...)
+	cmd := exec.CommandContext(ctx, bin, args...)
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -48,7 +56,7 @@ func (h *Hook) Listen(ctx context.Context, apiKey, forwardTo string) (stop func(
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("stripehook: start stripe listen: %w", err)
 	}
-	h.log.Info("stripehook: stripe listen started", "forward_to", forwardTo, "pid", cmd.Process.Pid)
+	h.log.Info("stripehook: stripe listen started", "forward_to", forwardTo, "bin", bin, "pid", cmd.Process.Pid)
 
 	var last lastLine
 	go h.logCLI(stdout, &last)
