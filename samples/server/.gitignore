@@ -1,0 +1,4 @@
+# Local config and secrets read by server.Config
+.env
+.env.*
+!.env.example

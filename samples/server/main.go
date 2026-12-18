@@ -3,7 +3,7 @@
 // (its own, in development), a River job queue with RiverUI, and a small
 // JSON API.
 //
-//	go run ./samples/server -log-level debug   # runs its own Postgres, data in .pgdata
+//	go run . -log-level debug   # from samples/server; runs its own Postgres, data in .pgdata
 //	curl -X POST localhost:7880/api/greetings -d '{"name":"Tim"}'
 //	curl localhost:7880/api/greetings
 //	open http://localhost:7880/riverui/
