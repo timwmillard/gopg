@@ -27,6 +27,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/url"
@@ -35,6 +36,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	postgres "github.com/fergusstrange/embedded-postgres/v2"
@@ -61,7 +63,7 @@ type Options struct {
 
 	// Version defaults to Postgres 17. Use the same major version as
 	// production. A data directory only opens with the major version that
-	// created it.
+	// created it: Start reports an error if they differ.
 	Version postgres.PostgresVersion
 }
 
@@ -101,13 +103,21 @@ func Start(ctx context.Context, opts Options) (dbURL string, stop func() error, 
 		return dbURL, func() error { return nil }, nil
 	}
 
+	version, pgDir, err := binaries(opts.Version)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := checkDataDir(opts.DataDir, version); err != nil {
+		return "", nil, err
+	}
 	cfg := postgres.DefaultConfig().
 		Port(uint32(opts.Port)).
 		Username(user).Password(password).
 		Database(opts.Database).
-		Storage(postgres.Storage{DataDir: opts.DataDir})
-	if cfg, err = WithBinaries(cfg, opts.Version); err != nil {
-		return "", nil, err
+		Storage(postgres.Storage{DataDir: opts.DataDir}).
+		Version(version)
+	if pgDir != "" {
+		cfg = cfg.Provider(postgres.LocalProvider(pgDir))
 	}
 
 	slog.InfoContext(ctx, "Starting dev database (the first run downloads Postgres)", "url", dbURL, "data", opts.DataDir)
@@ -213,17 +223,56 @@ var versionPattern = regexp.MustCompile(`\(PostgreSQL\) (\d+\.\d+)`)
 // WithBinaries sets cfg to run the given version, or the Postgres in
 // DEVDB_PGDIR if that's set.
 func WithBinaries(cfg postgres.Config, version postgres.PostgresVersion) (postgres.Config, error) {
+	version, dir, err := binaries(version)
+	if err != nil {
+		return cfg, err
+	}
+	cfg = cfg.Version(version)
+	if dir != "" {
+		cfg = cfg.Provider(postgres.LocalProvider(dir))
+	}
+	return cfg, nil
+}
+
+// binaries returns the version to run: the given one, or that of the
+// Postgres in DEVDB_PGDIR if that's set, along with the directory.
+func binaries(version postgres.PostgresVersion) (postgres.PostgresVersion, string, error) {
 	dir := os.Getenv("DEVDB_PGDIR")
 	if dir == "" {
-		return cfg.Version(version), nil
+		return version, "", nil
 	}
 	out, err := exec.Command(filepath.Join(dir, "bin", "postgres"), "--version").Output()
 	if err != nil {
-		return cfg, fmt.Errorf("devdb: DEVDB_PGDIR: %w", err)
+		return "", "", fmt.Errorf("devdb: DEVDB_PGDIR: %w", err)
 	}
 	m := versionPattern.FindSubmatch(out)
 	if m == nil {
-		return cfg, fmt.Errorf("devdb: DEVDB_PGDIR: unexpected version %q", out)
+		return "", "", fmt.Errorf("devdb: DEVDB_PGDIR: unexpected version %q", out)
 	}
-	return cfg.Version(postgres.PostgresVersion(m[1])).Provider(postgres.LocalProvider(dir)), nil
+	return postgres.PostgresVersion(m[1]), dir, nil
+}
+
+// checkDataDir reports an error if dir holds data from another major
+// version of Postgres, which wouldn't start on it. A missing dir is fine:
+// Postgres creates it.
+func checkDataDir(dir string, version postgres.PostgresVersion) error {
+	b, err := os.ReadFile(filepath.Join(dir, "PG_VERSION"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("devdb: %w", err)
+	}
+	have := strings.TrimSpace(string(b))
+	want, _, _ := strings.Cut(string(version), ".")
+	if have == want {
+		return nil
+	}
+	using := "Options.Version"
+	if os.Getenv("DEVDB_PGDIR") != "" {
+		using = "DEVDB_PGDIR"
+	}
+	return fmt.Errorf("devdb: %s holds data from Postgres %s, but %s is Postgres %s; "+
+		"use Postgres %s, or delete %s (with Postgres stopped) to start afresh, losing its data",
+		dir, have, using, want, have, dir)
 }

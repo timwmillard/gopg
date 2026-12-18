@@ -3,11 +3,13 @@ package devdb
 import (
 	"context"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	postgres "github.com/fergusstrange/embedded-postgres/v2"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -132,5 +134,41 @@ func TestFromEnv(t *testing.T) {
 		if _, err := fromEnv(code); err == nil || !strings.Contains(err.Error(), "DEVDB_PORT") {
 			t.Errorf("DEVDB_PORT=%q: err = %v, want DEVDB_PORT error", bad, err)
 		}
+	}
+}
+
+func TestCheckDataDir(t *testing.T) {
+	t.Setenv("DEVDB_PGDIR", "")
+	dir := t.TempDir()
+
+	// A new data directory, or one not yet initialised, is fine.
+	if err := checkDataDir(filepath.Join(dir, "missing"), postgres.V17); err != nil {
+		t.Errorf("missing dir: %v", err)
+	}
+	if err := checkDataDir(dir, postgres.V17); err != nil {
+		t.Errorf("empty dir: %v", err)
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "PG_VERSION"), []byte("17\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkDataDir(dir, postgres.V17); err != nil {
+		t.Errorf("same version: %v", err)
+	}
+	err := checkDataDir(dir, postgres.V16)
+	if err == nil || !strings.Contains(err.Error(), "Postgres 17") || !strings.Contains(err.Error(), "Options.Version is Postgres 16") {
+		t.Errorf("other version: err = %v, want a mismatch naming both", err)
+	}
+}
+
+func TestStart_VersionMismatch(t *testing.T) {
+	t.Setenv("DEVDB_PGDIR", "")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "PG_VERSION"), []byte("16\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := Start(t.Context(), Options{DataDir: dir, Port: freePort(t)})
+	if err == nil || !strings.Contains(err.Error(), "Postgres 16") {
+		t.Errorf("err = %v, want version mismatch", err)
 	}
 }
